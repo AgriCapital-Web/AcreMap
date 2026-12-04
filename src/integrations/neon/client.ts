@@ -1,5 +1,5 @@
 import { createClient } from "@neon/neon-js/supabase";
-import { createClient as createBetterAuthClient } from "@neon/neon-js";
+import { createClient as createBetterAuthClient, type VanillaBetterAuthClient } from "@neon/neon-js";
 
 const authUrl =
   (import.meta.env.VITE_NEON_AUTH_URL_DEV as string | undefined) ??
@@ -19,7 +19,13 @@ export const supabase = createClient({
 });
 
 // Better Auth client remains available for native Neon Auth operations.
-export const neonAuth = createBetterAuthClient({
+const neonClient = createBetterAuthClient({
   auth: { url: authUrl },
   dataApi: { url: dataApiUrl },
+});
+
+// Neon Auth's vanilla adapter includes the admin plugin at runtime; preserve
+// the SDK's full plugin type so admin-only server functions remain type-safe.
+export const neonAuth = Object.assign(neonClient, {
+  auth: neonClient.auth as VanillaBetterAuthClient,
 });
