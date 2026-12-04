@@ -48,3 +48,44 @@ export const publishMorcellementToCrm = createServerFn({ method: "POST" })
     if (!response.ok) throw new Error("Le webhook CRM a répondu avec le statut " + response.status + ".");
     return { sent: true, configured: true };
   });
+
+
+export const publishParcelleToCrm = createServerFn({ method: "POST" })
+  .middleware([requireNeonAuth])
+  .inputValidator((input: { parcelleId: string }) => {
+    if (!input?.parcelleId || !/^[0-9a-f-]{36}$/i.test(input.parcelleId)) throw new Error("Parcelle invalide.");
+    return { parcelleId: input.parcelleId };
+  })
+  .handler(async ({ data }) => {
+    const sql = getNeonSql();
+    const [config] = await sql`SELECT webhook_url, enabled FROM public.crm_integration_config WHERE id = 1`;
+    const [storedSecret] = await sql`SELECT secret FROM public.crm_integration_secrets WHERE id = 'webhook_hmac'`;
+    const endpoint = (config?.webhook_url ?? integrationEnv("CRM_WEBHOOK_URL"))?.trim();
+    const secret = storedSecret?.secret ?? integrationEnv("CRM_WEBHOOK_SECRET");
+    const enabled = config ? config.enabled === true : integrationEnv("CRM_INTEGRATION_ENABLED") === "true";
+    if (!enabled) return { sent: false, disabled: true };
+    if (!endpoint || !secret) throw new Error("La connexion CRM n'est pas configurée.");
+    const [parcelle] = await sql`
+      SELECT id, code, name, owner_name, owner_phone, domaine_id, convention_date, declared_area,
+             convention_status, notes, source_payload, created_at, updated_at
+      FROM public.parcelles WHERE id = ${data.parcelleId}::uuid
+    `;
+    if (!parcelle) throw new Error("Parcelle introuvable dans AcreMap.");
+    const url = parseCrmWebhookUrl(endpoint);
+    const payload = JSON.stringify({
+      event: "parcelle.upsert",
+      event_id: String(parcelle.id) + ":" + String(parcelle.updated_at),
+      occurred_at: new Date().toISOString(),
+      parcelle,
+    });
+    const signature = createHmac("sha256", secret).update(payload).digest("hex");
+    const environment = process.env.VERCEL_ENV === "production" ? "production" : "development";
+    const response = await fetch(url.toString(), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-acremap-signature": "sha256=" + signature, "x-acremap-environment": environment },
+      body: payload,
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) throw new Error("Le webhook CRM a répondu avec le statut " + response.status + ".");
+    return { sent: true };
+  });
