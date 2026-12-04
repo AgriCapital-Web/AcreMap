@@ -36,8 +36,9 @@ export const Route = createFileRoute("/api/v1/integration")({
       try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
       if (body?.event === "parcels.sync") {
         if (!Array.isArray(body.parcels) || body.parcels.length > 5000) return json({ error: "invalid_payload" }, 400);
+        try {
         const rows = body.parcels.map((parcel: any) => {
-          if (!parcel || typeof parcel.id !== "string" || !parcel.id.trim()) throw new Error("parcel_requires_id");
+          if (!parcel || typeof parcel.id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parcel.id.trim())) throw new Error("parcel_requires_uuid");
           const id = parcel.id.trim();
           const updatedAt = typeof parcel.source_updated_at === "string" ? parcel.source_updated_at : typeof parcel.updated_at === "string" ? parcel.updated_at : new Date().toISOString();
           return {
@@ -54,7 +55,6 @@ export const Route = createFileRoute("/api/v1/integration")({
             created_at: typeof parcel.created_at === "string" ? parcel.created_at : updatedAt,
           };
         });
-        try {
           const sql = getNeonSql();
           const [sp] = await sql`INSERT INTO public.sps (code, name, district, region, departement, notes)
             VALUES ('SP-CRM-TO-COMPLETE', 'À compléter', 'À compléter', 'À compléter', 'À compléter',
