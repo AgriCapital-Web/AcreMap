@@ -28,7 +28,7 @@ jobs:
         run: npm audit --audit-level=low
       - name: Verify application
         run: |
-                    npm test --if-present
+          npm test --if-present
           npm run check
           npm run build
       - name: Commit verified dependency changes
