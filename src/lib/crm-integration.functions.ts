@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { requireNeonAuth } from "@/integrations/neon/auth-middleware";
 import { getNeonSql } from "@/integrations/neon/db.server";
+import { parseCrmWebhookUrl } from "@/lib/crm-webhook-url";
 
 type WebhookLot = {
   id: string; plan_id: string; parcelle_id: string; measurement_id: string; code: string;
@@ -33,9 +34,7 @@ export const publishMorcellementToCrm = createServerFn({ method: "POST" })
     const enabled = config ? config.enabled === true : integrationEnv("CRM_INTEGRATION_ENABLED") === "true";
     if (!enabled) return { sent: false, configured: Boolean(endpoint && secret), disabled: true };
     if (!endpoint || !secret) return { sent: false, configured: false };
-    let url: URL;
-    try { url = new URL(endpoint); } catch { throw new Error("L'URL du webhook CRM n'est pas valide."); }
-    if (url.protocol !== "https:") throw new Error("Le webhook CRM doit utiliser HTTPS.");
+    const url = parseCrmWebhookUrl(endpoint);
     const assignedOwnerIds = [...new Set(data.lots.map((lot) => lot.assignee_owner_id).filter((id): id is string => Boolean(id)))];
     const ownerId = data.plan.owner_id ?? (assignedOwnerIds.length === 1 ? assignedOwnerIds[0] : null);
     const environment = process.env.VERCEL_ENV === "production" ? "production" : "development";
