@@ -28,10 +28,9 @@ jobs:
         run: npm audit --audit-level=low
       - name: Verify application
         run: |
-          npm ci
           npm test --if-present
-          npm run check
           npm run build
+          npm run check
       - name: Commit verified dependency changes
         run: |
           git config user.name "github-actions[bot]"

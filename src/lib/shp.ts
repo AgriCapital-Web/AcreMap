@@ -1,5 +1,5 @@
 // Shapefile (.zip) builder via shp-write — works fully in browser.
-import shpwrite from "shp-write";
+import shpwrite from "@mapbox/shp-write";
 import type { Lot, Measurement, Parcelle } from "./types";
 
 export async function buildShapefileZip(args: {

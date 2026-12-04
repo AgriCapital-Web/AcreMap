@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Buffer } from "node:buffer";
 import { PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { createClient } from "@neondatabase/neon-js";
+import { createClient } from "@neon/neon-js";
 import { getNeonStorageClient } from "@/integrations/neon/storage.server";
 
 const BUCKETS = new Set(["imports", "photos"]);
