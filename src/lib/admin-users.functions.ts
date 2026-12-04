@@ -2,6 +2,11 @@ import { neonAuth, supabase } from "@/integrations/neon/client";
 import type { Role } from "@/lib/types";
 
 type Input<T> = { data: T };
+
+// The maintained Neon SDK wires Better Auth's adminClient plugin at runtime.
+// Its public adapter type currently omits the plugin namespace, so isolate
+// that compatibility cast here rather than weakening the whole auth client.
+const neonAuthAdmin = neonAuth.auth as any;
 type UserRow = {
   id: string; fullName: string; username: string; email: string | null;
   roles: string[]; mustChangePassword: boolean; disabled: boolean; createdAt: string;
@@ -34,7 +39,7 @@ function unwrap<T>(result: any, label: string): T {
 
 export async function listUsersAdmin(): Promise<UserRow[]> {
   await assertAdmin();
-  const authResult = await neonAuth.auth.admin.listUsers({ query: { limit: 200 } });
+  const authResult = await neonAuthAdmin.admin.listUsers({ query: { limit: 200 } });
   const authData = unwrap<any>(authResult, "Impossible de lister les comptes Neon.");
   const users = authData?.users ?? [];
   const [{ data: profiles, error: profileError }, { data: roles, error: roleError }] = await Promise.all([
@@ -67,7 +72,7 @@ export async function createUserAdmin({ data }: Input<{ fullName: string; userna
   const email = data.email.trim().toLowerCase();
   if (fullName.length < 2 || username.length < 2 || !email.includes("@")) throw new Error("Informations du compte invalides.");
   const tempPassword = temporaryPassword();
-  const created = await neonAuth.auth.admin.createUser({
+  const created = await neonAuthAdmin.admin.createUser({
     email, password: tempPassword, name: fullName,
     role: data.role === "admin" ? "admin" : "user",
     data: { full_name: fullName, username },
@@ -79,12 +84,12 @@ export async function createUserAdmin({ data }: Input<{ fullName: string; userna
     id: user.id, full_name: fullName, username, must_change_password: true, disabled: false,
   });
   if (profileError) {
-    await neonAuth.auth.admin.removeUser({ userId: user.id }).catch(() => undefined);
+    await neonAuthAdmin.admin.removeUser({ userId: user.id }).catch(() => undefined);
     throw new Error("Impossible de créer le profil AcreMap.");
   }
   const { error: roleError } = await supabase.from("user_roles").insert({ user_id: user.id, role: data.role });
   if (roleError) {
-    await neonAuth.auth.admin.removeUser({ userId: user.id }).catch(() => undefined);
+    await neonAuthAdmin.admin.removeUser({ userId: user.id }).catch(() => undefined);
     throw new Error("Impossible d'attribuer le rôle AcreMap.");
   }
   return { email, tempPassword };
@@ -95,7 +100,7 @@ export async function setUserRoleAdmin({ data }: Input<{ userId: string; role: R
   if (actorId === data.userId) throw new Error("Vous ne pouvez pas modifier votre propre rôle.");
   const role = data.role;
   const authRole = role === "admin" ? "admin" : "user";
-  const authUpdate = await neonAuth.auth.admin.setRole({ userId: data.userId, role: authRole });
+  const authUpdate = await neonAuthAdmin.admin.setRole({ userId: data.userId, role: authRole });
   unwrap(authUpdate, "Impossible de mettre à jour le rôle Neon.");
   const { error: deleteError } = await supabase.from("user_roles").delete().eq("user_id", data.userId);
   if (deleteError) throw new Error("Impossible de retirer l'ancien rôle AcreMap.");
@@ -107,8 +112,8 @@ export async function toggleUserDisabledAdmin({ data }: Input<{ userId: string; 
   const actorId = await assertAdmin();
   if (actorId === data.userId) throw new Error("Vous ne pouvez pas archiver votre propre compte.");
   const result = data.disabled
-    ? await neonAuth.auth.admin.banUser({ userId: data.userId, banReason: "Compte AcreMap archivé" })
-    : await neonAuth.auth.admin.unbanUser({ userId: data.userId });
+    ? await neonAuthAdmin.admin.banUser({ userId: data.userId, banReason: "Compte AcreMap archivé" })
+    : await neonAuthAdmin.admin.unbanUser({ userId: data.userId });
   unwrap(result, "Impossible de modifier l'état du compte Neon.");
   const { error } = await supabase.from("profiles").update({ disabled: data.disabled }).eq("id", data.userId);
   if (error) throw new Error("Impossible de mettre à jour le profil AcreMap.");
@@ -117,9 +122,9 @@ export async function toggleUserDisabledAdmin({ data }: Input<{ userId: string; 
 export async function resetUserPasswordAdmin({ data }: Input<{ userId: string }>) {
   await assertAdmin();
   const tempPassword = temporaryPassword();
-  const result = await neonAuth.auth.admin.setUserPassword({ userId: data.userId, newPassword: tempPassword });
+  const result = await neonAuthAdmin.admin.setUserPassword({ userId: data.userId, newPassword: tempPassword });
   unwrap(result, "Impossible de réinitialiser le mot de passe Neon.");
-  const usersResult = await neonAuth.auth.admin.listUsers({ query: { limit: 200 } });
+  const usersResult = await neonAuthAdmin.admin.listUsers({ query: { limit: 200 } });
   const usersData = unwrap<any>(usersResult, "Impossible de relire les comptes Neon.");
   const user = (usersData?.users ?? []).find((item: any) => item.id === data.userId);
   const { error } = await supabase.from("profiles").update({ must_change_password: true }).eq("id", data.userId);
@@ -132,7 +137,7 @@ export async function updateUserAdmin({ data }: Input<{ userId: string; fullName
   const fullName = data.fullName.trim();
   const username = data.username.trim().toLowerCase();
   if (fullName.length < 2 || username.length < 2) throw new Error("Nom ou identifiant invalide.");
-  const authUpdate = await neonAuth.auth.admin.updateUser({ userId: data.userId, data: { name: fullName } });
+  const authUpdate = await neonAuthAdmin.admin.updateUser({ userId: data.userId, data: { name: fullName } });
   unwrap(authUpdate, "Impossible de modifier le compte Neon.");
   const { error } = await supabase.from("profiles").update({ full_name: fullName, username }).eq("id", data.userId);
   if (error) throw new Error("Impossible de modifier le profil AcreMap.");
