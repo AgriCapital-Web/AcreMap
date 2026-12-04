@@ -117,6 +117,9 @@
     },
     "shp-write": {
       "jszip": "3.10.1"
+    },
+    "@neondatabase/neon-js": {
+      "zod": "^4.6.6"
     }
   }
 }

@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - security/acre-dependency-remediation
+  pull_request:
+    branches:
+      - Principal
   workflow_dispatch:
 
 permissions:
@@ -16,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
           token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-node@v4
         with:
@@ -24,7 +27,7 @@ jobs:
           cache: npm
       - name: Install and apply compatible security fixes
         run: |
-          npm install --ignore-scripts --no-audit
+          npm install --package-lock-only --ignore-scripts --no-audit
           npm audit fix --ignore-scripts || true
       - name: Capture complete audit report
         if: always()
@@ -45,7 +48,7 @@ jobs:
           git add audit-report.json
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "chore(security): record current npm audit report [skip vercel]"
-          git push origin "HEAD:${{ github.ref_name }}"
+          git push origin "HEAD:${{ github.event.pull_request.head.ref || github.ref_name }}"
       - name: Require a clean dependency audit
         run: npm audit --audit-level=low
       - name: Verify application
