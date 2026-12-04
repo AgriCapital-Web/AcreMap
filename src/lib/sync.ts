@@ -3,6 +3,7 @@
 // Failures stay queued in the `outbox` table and are retried on `online` event.
 import { supabase } from "@/integrations/neon/client";
 import { uploadNeonObject } from "@/lib/storage";
+import { publishParcelleToCrm } from "@/lib/crm-integration.functions";
 import { db, isBrowser, type OutboxEntry } from "./db";
 import type { Domaine, Lot, Measurement, MorcPlan, Parcelle, SP } from "./types";
 
@@ -132,7 +133,7 @@ export async function flushOutbox(onProgress?: (done: number, total: number) => 
   let ok=0,failed=0;
   for(let i=0;i<items.length;i++){if(!navigator.onLine){failed+=items.length-i;break;}const it=items[i];
     try {
-      if(it.op==="upsert"){const payload={...(it.payload as Record<string,unknown>)};if(it.table==="measurements"){payload.sync_state="synced";payload.synced_at=new Date().toISOString();}await pushUpsert(it.table,payload);if(it.table==="measurements")await db().measurements.update(it.id,{syncState:"synced",syncedAt:Date.now()});}else await pushDelete(it.table,it.id);
+      if(it.op==="upsert"){const payload={...(it.payload as Record<string,unknown>)};if(it.table==="measurements"){payload.sync_state="synced";payload.synced_at=new Date().toISOString();}await pushUpsert(it.table,payload);if(it.table==="measurements")await db().measurements.update(it.id,{syncState:"synced",syncedAt:Date.now()});if(it.table==="parcelles")await publishParcelleToCrm({data:{parcelleId:it.id}});}else await pushDelete(it.table,it.id);
       await db().outbox.delete([it.table,it.id] as never);
       ok++;
     } catch (e) {
@@ -205,7 +206,7 @@ export async function syncEntity(table: TableName, id: string): Promise<void> {
   // Écrire d'abord dans la file durable : un changement de page ou une fermeture
   // immédiate ne peut plus interrompre l'envoi avant sa mise en attente.
   await enqueue(table, "upsert", id, payload);
-  if(navigator.onLine){try{const outgoing={...payload};if(table==="measurements"){outgoing.sync_state="synced";outgoing.synced_at=new Date().toISOString();}await pushUpsert(table,outgoing);if(table==="measurements")await local.measurements.update(id,{syncState:"synced",syncedAt:Date.now()});await local.outbox.delete([table,id] as never);return;}catch(e){throw e;}}
+  if(navigator.onLine){try{const outgoing={...payload};if(table==="measurements"){outgoing.sync_state="synced";outgoing.synced_at=new Date().toISOString();}await pushUpsert(table,outgoing);if(table==="measurements")await local.measurements.update(id,{syncState:"synced",syncedAt:Date.now()});if(table==="parcelles")await publishParcelleToCrm({data:{parcelleId:id}});await local.outbox.delete([table,id] as never);return;}catch(e){throw e;}}
 }
 
 // ---- Full migration from local IndexedDB to Neon ----

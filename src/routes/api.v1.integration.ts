@@ -34,6 +34,62 @@ export const Route = createFileRoute("/api/v1/integration")({
       if (!(await authenticate(request))) return json({ error: "unauthorized" }, 401);
       let body: any;
       try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+      if (body?.event === "parcels.sync") {
+        if (!Array.isArray(body.parcels) || body.parcels.length > 5000) return json({ error: "invalid_payload" }, 400);
+        try {
+        const rows = body.parcels.map((parcel: any) => {
+          if (!parcel || typeof parcel.id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parcel.id.trim())) throw new Error("parcel_requires_uuid");
+          const id = parcel.id.trim();
+          const updatedAt = typeof parcel.source_updated_at === "string" ? parcel.source_updated_at : typeof parcel.updated_at === "string" ? parcel.updated_at : new Date().toISOString();
+          return {
+            id,
+            code: typeof parcel.code === "string" && parcel.code.trim() ? parcel.code.trim().slice(0, 120) : "CRM-" + id.slice(0, 8),
+            name: typeof parcel.name === "string" ? parcel.name.slice(0, 240) : null,
+            owner_name: typeof parcel.owner_name === "string" && parcel.owner_name.trim() ? parcel.owner_name.trim().slice(0, 240) : "À compléter",
+            owner_phone: typeof parcel.owner_phone === "string" ? parcel.owner_phone.slice(0, 60) : null,
+            convention_date: typeof parcel.convention_date === "string" ? parcel.convention_date : null,
+            declared_area: Number.isFinite(Number(parcel.declared_area)) ? Number(parcel.declared_area) : null,
+            notes: typeof parcel.notes === "string" ? parcel.notes : null,
+            source_updated_at: updatedAt,
+            source_payload: parcel.source_payload && typeof parcel.source_payload === "object" ? parcel.source_payload : parcel,
+            created_at: typeof parcel.created_at === "string" ? parcel.created_at : updatedAt,
+          };
+        });
+          const sql = getNeonSql();
+          const [sp] = await sql`INSERT INTO public.sps (code, name, district, region, departement, notes)
+            VALUES ('SP-CRM-TO-COMPLETE', 'À compléter', 'À compléter', 'À compléter', 'À compléter',
+              'Référentiel provisoire pour les parcelles synchronisées du CRM; compléter le rattachement administratif.')
+            ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name RETURNING id`;
+          const [domain] = await sql`INSERT INTO public.domaines (code, name, sp_id, description, notes)
+            VALUES ('DOM-CRM-TO-COMPLETE', 'Domaine à compléter', ${sp.id},
+              'Domaine provisoire des parcelles synchronisées depuis le CRM',
+              'Remplacer ce rattachement lorsque les domaines réels seront renseignés.')
+            ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name RETURNING id`;
+          await sql`
+            INSERT INTO public.parcelles
+              (id, code, name, owner_name, owner_phone, domaine_id, convention_date, declared_area,
+               convention_status, notes, created_at, updated_at, source_system, source_updated_at, source_payload)
+            SELECT x.id::uuid, x.code, x.name, x.owner_name, x.owner_phone, ${domain.id}::uuid,
+                   x.convention_date::timestamptz, x.declared_area, 'EN_COURS', x.notes,
+                   x.created_at::timestamptz, x.source_updated_at::timestamptz,
+                   'crm', x.source_updated_at::timestamptz, x.source_payload
+            FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS x(
+              id text, code text, name text, owner_name text, owner_phone text, convention_date text,
+              declared_area numeric, notes text, source_updated_at text, source_payload jsonb, created_at text
+            )
+            ON CONFLICT (id) DO UPDATE SET
+              code = EXCLUDED.code, name = EXCLUDED.name, owner_name = EXCLUDED.owner_name,
+              owner_phone = EXCLUDED.owner_phone, domaine_id = EXCLUDED.domaine_id,
+              convention_date = EXCLUDED.convention_date, declared_area = EXCLUDED.declared_area,
+              notes = EXCLUDED.notes, source_system = 'crm',
+              source_updated_at = EXCLUDED.source_updated_at, source_payload = EXCLUDED.source_payload
+            WHERE EXCLUDED.source_updated_at >= public.parcelles.updated_at
+          `;
+          return json({ ok: true, received: rows.length, synced_at: new Date().toISOString() });
+        } catch {
+          return json({ error: "parcels_sync_failed" }, 503);
+        }
+      }
       if (body?.event !== "owners.sync" || !Array.isArray(body.owners) || body.owners.length > 5000) return json({ error: "invalid_payload" }, 400);
       const rows = [];
       for (const owner of body.owners) {
