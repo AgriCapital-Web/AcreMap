@@ -3,7 +3,7 @@ name: AcreMap dependency security remediation
 on:
   push:
     branches:
-      - security/**
+      - security/acre-dependency-remediation
   workflow_dispatch:
 
 permissions:
@@ -22,8 +22,21 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Install and resolve patched dependency tree
-        run: npm install --ignore-scripts --no-audit
+      - name: Install and apply compatible security fixes
+        run: |
+          npm install --ignore-scripts --no-audit
+          npm audit fix --ignore-scripts || true
+      - name: Capture complete audit report
+        if: always()
+        run: |
+          npm audit --json > audit-report.json || true
+          node -e "const r=require('./audit-report.json'); console.log('Counts:',JSON.stringify(r.metadata?.vulnerabilities)); for(const [n,v] of Object.entries(r.vulnerabilities||{})) console.log(n, v.severity, 'range='+v.range, 'fix='+JSON.stringify(v.fixAvailable), 'via='+JSON.stringify(v.via.map(x=>typeof x==='string'?x:{title:x.title,url:x.url,range:x.range})))"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acremap-npm-audit-report
+          path: audit-report.json
+          if-no-files-found: warn
       - name: Require a clean dependency audit
         run: npm audit --audit-level=low
       - name: Verify application
@@ -33,6 +46,7 @@ jobs:
           npm run check
           npm run build
       - name: Commit verified dependency changes
+        if: success()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
