@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { requireNeonAuth } from "@/integrations/neon/auth-middleware";
 import { getNeonSql } from "@/integrations/neon/db.server";
+import { parseCrmWebhookUrl } from "@/lib/crm-webhook-url";
 
 function hasEnv(...names: string[]) {
   return names.some((name) => Boolean(process.env[name]));
@@ -80,8 +81,7 @@ export const saveCrmIntegrationSettings = createServerFn({ method: "POST" })
   .inputValidator((input: { webhookUrl: string; enabled: boolean }) => {
     const webhookUrl = input?.webhookUrl?.trim();
     if (!webhookUrl || typeof input.enabled !== "boolean") throw new Error("Configuration CRM invalide.");
-    const parsed = new URL(webhookUrl);
-    if (parsed.protocol !== "https:") throw new Error("Le webhook CRM doit utiliser HTTPS.");
+    const parsed = parseCrmWebhookUrl(webhookUrl);
     return { webhookUrl: parsed.toString(), enabled: input.enabled };
   })
   .handler(async ({ context, data }) => {
