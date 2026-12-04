@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { createMiddleware } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
-import { createClient } from "@neondatabase/neon-js";
+import { createClient } from "@neon/neon-js";
 
 function env(...names: string[]) {
   for (const name of names) {
