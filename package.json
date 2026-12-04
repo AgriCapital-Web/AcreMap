@@ -79,7 +79,8 @@
     "@neondatabase/serverless": "^1.2.0",
     "@aws-sdk/client-s3": "3.1164.0",
     "@aws-sdk/s3-request-presigner": "3.1164.0",
-    "@neon/neon-js": "^0.10.2"
+    "@neon/neon-js": "^0.10.2",
+    "@mapbox/shp-write": "^0.4.3"
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",
