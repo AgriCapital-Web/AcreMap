@@ -1,10 +1,6 @@
 name: AcreMap dependency refresh
 
 on:
-  push:
-    branches: [feat/crm-secure-pairing-and-deps]
-    paths-ignore:
-      - package-lock.json
   workflow_dispatch:
 
 permissions:
