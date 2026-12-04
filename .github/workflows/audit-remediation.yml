@@ -22,10 +22,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Pin a patched JSZip for shp-write
-        run: |
-          node -e "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.overrides={...(p.overrides||{}),jszip:'3.10.1'};fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\\n')"
-          npm install --package-lock-only --ignore-scripts --no-audit
+      - name: Reconcile package manifest and lockfile
+        run: npm install --ignore-scripts --no-audit
       - name: Upgrade vulnerable dependencies
         run: npm audit fix --force
       - name: Require a clean dependency audit
