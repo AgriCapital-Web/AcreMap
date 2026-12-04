@@ -1,0 +1,49 @@
+name: AcreMap dependency security remediation
+
+on:
+  push:
+    branches:
+      - security/**
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  audit-fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Pin a patched JSZip for shp-write
+        run: |
+          node -e "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.overrides={...(p.overrides||{}),jszip:'3.10.1'};fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\\n')"
+          npm install --package-lock-only --ignore-scripts --no-audit
+      - name: Upgrade vulnerable dependencies
+        run: npm audit fix --force
+      - name: Require a clean dependency audit
+        run: npm audit --audit-level=low
+      - name: Verify application
+        run: |
+          npm ci
+          npm test --if-present
+          npm run check
+          npm run build
+      - name: Commit verified dependency changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          if git diff --cached --quiet; then
+            echo "Dependencies already patched."
+          else
+            git commit -m "fix(deps): remediate all audited npm vulnerabilities [skip vercel]"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
