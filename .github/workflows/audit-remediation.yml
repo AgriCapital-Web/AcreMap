@@ -1,14 +1,12 @@
 name: AcreMap dependency security remediation
-
 on:
   push:
-    branches:
-      - security/**
+    branches: [security/acre-zod-fix]
+  pull_request:
+    branches: [Principal]
   workflow_dispatch:
-
 permissions:
   contents: write
-
 jobs:
   audit-fix:
     runs-on: ubuntu-latest
@@ -16,15 +14,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
           token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - name: Install and resolve patched dependency tree
-        run: npm install --ignore-scripts --no-audit
-      - name: Require a clean dependency audit
+      - name: Update locked dependency tree and apply safe fixes
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit
+          npm audit fix --ignore-scripts || true
+      - name: Verify dependency audit
         run: npm audit --audit-level=low
       - name: Verify application
         run: |
@@ -32,14 +32,12 @@ jobs:
           npm test --if-present
           npm run check
           npm run build
-      - name: Commit verified dependency changes
+      - name: Commit verified dependency lockfile
+        if: success()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package.json package-lock.json
-          if git diff --cached --quiet; then
-            echo "Dependencies already patched."
-          else
-            git commit -m "fix(deps): remediate all audited npm vulnerabilities [skip vercel]"
-            git push origin "HEAD:${{ github.ref_name }}"
-          fi
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "fix(deps): patch vulnerable nested Neon Zod dependency [skip vercel]"
+          git push origin "HEAD:${{ github.event.pull_request.head.ref || github.ref_name }}"
