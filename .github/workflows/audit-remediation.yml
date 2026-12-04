@@ -1,0 +1,45 @@
+name: AcreMap dependency security remediation
+
+on:
+  push:
+    branches:
+      - security/acre-dependency-remediation
+
+permissions:
+  contents: write
+
+jobs:
+  audit-fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Apply non-breaking security fixes
+        run: npm audit fix
+      - name: Verify clean dependency audit
+        run: npm audit --audit-level=low
+      - name: Verify tests, TypeScript and production build
+        run: |
+          npm test --if-present
+          npm run check
+          npm run build
+      - name: Commit the verified dependency lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          if git diff --cached --quiet; then
+            echo "Dependencies already patched."
+          else
+            git commit -m "fix(deps): remediate audited npm vulnerabilities [skip vercel]"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
