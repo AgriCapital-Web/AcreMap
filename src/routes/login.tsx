@@ -123,8 +123,8 @@ function LoginPage() {
             {loading ? "Veuillez patienter…" : "Se connecter"}
           </button>
 
-          <div className="text-center text-xs text-muted-foreground">
-            Mot de passe oublié ? Contactez l'administrateur principal.
+          <div className="text-center text-xs">
+            <a href="/forgot-password" className="text-primary hover:underline">Mot de passe oublié ?</a>
           </div>
         </form>
       </main>
