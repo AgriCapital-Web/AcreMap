@@ -3,12 +3,12 @@ import { useState } from "react";
 import { Logo } from "@/components/Logo";
 import { neonAuth } from "@/integrations/neon/client";
 
-type EmailOtpClient = {
-  emailOtp: {
-    sendVerificationOtp(input: {
-      email: string;
-      type: "forget-password";
-    }): Promise<{ data?: unknown; error?: { message?: string } | null }>;
+type PasswordResetOtpClient = {
+  forgetPassword: {
+    emailOtp(input: { email: string }): Promise<{
+      data?: unknown;
+      error?: { message?: string } | null;
+    }>;
   };
 };
 
@@ -28,10 +28,9 @@ function ForgotPasswordPage() {
     setBusy(true);
     setError("");
     try {
-      const authWithEmailOtp = neonAuth.auth as unknown as EmailOtpClient;
-      const result = await authWithEmailOtp.emailOtp.sendVerificationOtp({
+      const authWithPasswordResetOtp = neonAuth.auth as unknown as PasswordResetOtpClient;
+      const result = await authWithPasswordResetOtp.forgetPassword.emailOtp({
         email: normalizedEmail,
-        type: "forget-password",
       });
       if (result?.error) {
         throw new Error(result.error.message || "La demande n'a pas abouti.");
