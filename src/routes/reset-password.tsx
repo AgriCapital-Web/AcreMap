@@ -3,6 +3,20 @@ import { useState } from "react";
 import { Logo } from "@/components/Logo";
 import { neonAuth } from "@/integrations/neon/client";
 
+type EmailOtpClient = {
+  emailOtp: {
+    sendVerificationOtp(input: {
+      email: string;
+      type: "forget-password";
+    }): Promise<{ data?: unknown; error?: { message?: string } | null }>;
+    resetPassword(input: {
+      email: string;
+      otp: string;
+      password: string;
+    }): Promise<{ data?: unknown; error?: { message?: string } | null }>;
+  };
+};
+
 export const Route = createFileRoute("/reset-password")({
   validateSearch: (s: Record<string, unknown>): { email?: string; token?: string } => ({
     email: typeof s.email === "string" ? s.email : undefined,
@@ -19,9 +33,8 @@ function ResetPasswordPage() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
   const [resending, setResending] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   async function resendCode() {
     const normalizedEmail = email.trim().toLowerCase();
@@ -32,17 +45,15 @@ function ResetPasswordPage() {
 
     setResending(true);
     setError("");
-    setMessage("");
     try {
-      const result = await neonAuth.auth.forgetPassword.emailOtp({ email: normalizedEmail });
-      if (result && typeof result === "object" && "error" in result && result.error) {
-        throw new Error(
-          typeof result.error === "object" && "message" in result.error
-            ? String(result.error.message)
-            : "Impossible de renvoyer le code.",
-        );
+      const authWithEmailOtp = neonAuth.auth as unknown as EmailOtpClient;
+      const result = await authWithEmailOtp.emailOtp.sendVerificationOtp({
+        email: normalizedEmail,
+        type: "forget-password",
+      });
+      if (result?.error) {
+        throw new Error(result.error.message || "Impossible de renvoyer le code.");
       }
-      setMessage("Si cette adresse correspond à un compte, un nouveau code vient d'être envoyé.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Le renvoi du code a échoué.");
     } finally {
@@ -53,7 +64,6 @@ function ResetPasswordPage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    setMessage("");
 
     if (password.length < 8) {
       setError("Le mot de passe doit contenir au moins 8 caractères.");
@@ -76,23 +86,26 @@ function ResetPasswordPage() {
 
     setBusy(true);
     try {
-      const result = token
-        ? await neonAuth.auth.resetPassword({ newPassword: password, token })
-        : await neonAuth.auth.emailOtp.resetPassword({
-            email: normalizedEmail,
-            otp: otp.trim(),
-            password,
-          });
-
-      if (result && typeof result === "object" && "error" in result && result.error) {
-        throw new Error(
-          typeof result.error === "object" && "message" in result.error
-            ? String(result.error.message)
-            : "Le code est invalide ou expiré.",
-        );
+      let result: { data?: unknown; error?: { message?: string } | null };
+      if (token) {
+        const legacyResult = await neonAuth.auth.resetPassword({
+          newPassword: password,
+          token,
+        });
+        result = legacyResult as typeof result;
+      } else {
+        const authWithEmailOtp = neonAuth.auth as unknown as EmailOtpClient;
+        result = await authWithEmailOtp.emailOtp.resetPassword({
+          email: normalizedEmail,
+          otp: otp.trim(),
+          password,
+        });
       }
 
-      setMessage("Votre mot de passe a été mis à jour. Vous pouvez maintenant vous connecter.");
+      if (result?.error) {
+        throw new Error(result.error.message || "Le code est invalide ou expiré.");
+      }
+
       navigate({ to: "/login" });
     } catch (err) {
       console.error("[auth] Password reset failed", err);
@@ -190,11 +203,6 @@ function ResetPasswordPage() {
         {error && (
           <p role="alert" className="rounded bg-destructive/10 p-3 text-sm text-destructive">
             {error}
-          </p>
-        )}
-        {message && (
-          <p role="status" className="rounded bg-muted p-3 text-sm">
-            {message}
           </p>
         )}
 
