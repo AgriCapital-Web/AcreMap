@@ -3,12 +3,14 @@ import { useState } from "react";
 import { Logo } from "@/components/Logo";
 import { neonAuth } from "@/integrations/neon/client";
 
-type EmailOtpClient = {
+type PasswordResetOtpClient = {
+  forgetPassword: {
+    emailOtp(input: { email: string }): Promise<{
+      data?: unknown;
+      error?: { message?: string } | null;
+    }>;
+  };
   emailOtp: {
-    sendVerificationOtp(input: {
-      email: string;
-      type: "forget-password";
-    }): Promise<{ data?: unknown; error?: { message?: string } | null }>;
     resetPassword(input: {
       email: string;
       otp: string;
@@ -46,10 +48,9 @@ function ResetPasswordPage() {
     setResending(true);
     setError("");
     try {
-      const authWithEmailOtp = neonAuth.auth as unknown as EmailOtpClient;
-      const result = await authWithEmailOtp.emailOtp.sendVerificationOtp({
+      const authWithPasswordResetOtp = neonAuth.auth as unknown as PasswordResetOtpClient;
+      const result = await authWithPasswordResetOtp.forgetPassword.emailOtp({
         email: normalizedEmail,
-        type: "forget-password",
       });
       if (result?.error) {
         throw new Error(result.error.message || "Impossible de renvoyer le code.");
@@ -94,8 +95,8 @@ function ResetPasswordPage() {
         });
         result = legacyResult as typeof result;
       } else {
-        const authWithEmailOtp = neonAuth.auth as unknown as EmailOtpClient;
-        result = await authWithEmailOtp.emailOtp.resetPassword({
+        const authWithPasswordResetOtp = neonAuth.auth as unknown as PasswordResetOtpClient;
+        result = await authWithPasswordResetOtp.emailOtp.resetPassword({
           email: normalizedEmail,
           otp: otp.trim(),
           password,
