@@ -1,5 +1,5 @@
 // AcreMap Service Worker — hors ligne complet (app shell + assets + tuiles) + notifications
-const CACHE="acremap-v9";const TILE_CACHE="acremap-tiles-v1";const SHELL=["/","/login","/app","/app/measure","/app/parcelles","/app/parcelles/new","/app/morcellement","/app/hierarchie","/app/assistant","/app/releves","/app/validation","/app/users","/app/parametres","/app/import","/app/debug","/app/change-password","/app/traitement","/manifest.webmanifest","/favicon.png","/apple-touch-icon.png","/icon-192.png","/icon-512.png"];
+const CACHE="acremap-v10";const TILE_CACHE="acremap-tiles-v1";const SHELL=["/","/login","/app","/app/measure","/app/parcelles","/app/parcelles/new","/app/morcellement","/app/hierarchie","/app/assistant","/app/releves","/app/validation","/app/users","/app/parametres","/app/import","/app/debug","/app/change-password","/app/traitement","/manifest.webmanifest","/favicon.png","/apple-touch-icon.png","/icon-192.png","/icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil((async()=>{

@@ -113,6 +113,7 @@ function AppLayout() {
             className="w-full text-left px-3 py-2 rounded-lg text-sm hover:bg-sidebar-accent text-sidebar-foreground/85">
             Déconnexion
           </button>
+          <div className="px-3 text-[10px] text-sidebar-foreground/45">AcreMap · Version 2.0.7</div>
         </div>
       </aside>
 
