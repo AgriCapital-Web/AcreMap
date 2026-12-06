@@ -38,6 +38,7 @@ function LoginPage() {
   const hydrated = useAuth((s) => s.hydrated);
   const [u, setU] = useState("");
   const [p, setP] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -102,8 +103,16 @@ function LoginPage() {
             </label>
             <label className="block">
               <span className="text-xs font-medium text-muted-foreground">Mot de passe</span>
-              <input type="password" value={p} onChange={(e) => setP(e.target.value)} required autoComplete="current-password"
-                className="mt-1 w-full h-11 px-3 rounded-lg border border-input bg-card focus:outline-none focus:ring-2 focus:ring-ring" />
+              <div className="relative mt-1">
+                <input type={showPassword ? "text" : "password"} value={p} onChange={(e) => setP(e.target.value)} required autoComplete="current-password"
+                  className="w-full h-11 pl-3 pr-24 rounded-lg border border-input bg-card focus:outline-none focus:ring-2 focus:ring-ring" />
+                <button type="button" onClick={() => setShowPassword((visible) => !visible)}
+                  aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-3 text-xs font-medium text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
+                  {showPassword ? "Masquer" : "Afficher"}
+                </button>
+              </div>
             </label>
           </div>
 
