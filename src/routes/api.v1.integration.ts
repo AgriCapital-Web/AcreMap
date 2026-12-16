@@ -36,8 +36,16 @@ export const Route = createFileRoute("/api/v1/integration")({
       try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
       if (body?.event === "parcels.sync") {
         if (!Array.isArray(body.parcels) || body.parcels.length > 5000) return json({ error: "invalid_payload" }, 400);
+        // Defense in depth: only CRM records explicitly linked to an active
+        // land convention and its landowner may enter AcreMap.
+        const eligibleParcels = body.parcels.filter((parcel: any) => {
+          const source = parcel?.source_payload && typeof parcel.source_payload === "object" ? parcel.source_payload : {};
+          return typeof parcel?.id === "string" && Boolean(source.proprietaire_id)
+            && Boolean(source.convention_id) && source.convention_status === "active";
+        });
+        const excluded = body.parcels.length - eligibleParcels.length;
         try {
-        const rows = body.parcels.map((parcel: any) => {
+        const rows = eligibleParcels.map((parcel: any) => {
           if (!parcel || typeof parcel.id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parcel.id.trim())) throw new Error("parcel_requires_uuid");
           const id = parcel.id.trim();
           const updatedAt = typeof parcel.source_updated_at === "string" ? parcel.source_updated_at : typeof parcel.updated_at === "string" ? parcel.updated_at : new Date().toISOString();
@@ -48,6 +56,7 @@ export const Route = createFileRoute("/api/v1/integration")({
             owner_name: typeof parcel.owner_name === "string" && parcel.owner_name.trim() ? parcel.owner_name.trim().slice(0, 240) : "À compléter",
             owner_phone: typeof parcel.owner_phone === "string" ? parcel.owner_phone.slice(0, 60) : null,
             convention_date: typeof parcel.convention_date === "string" ? parcel.convention_date : null,
+            convention_status: "ACTIVE",
             declared_area: Number.isFinite(Number(parcel.declared_area)) ? Number(parcel.declared_area) : null,
             notes: typeof parcel.notes === "string" ? parcel.notes : null,
             source_updated_at: updatedAt,
@@ -70,22 +79,23 @@ export const Route = createFileRoute("/api/v1/integration")({
               (id, code, name, owner_name, owner_phone, domaine_id, convention_date, declared_area,
                convention_status, notes, created_at, updated_at, source_system, source_updated_at, source_payload)
             SELECT x.id::uuid, x.code, x.name, x.owner_name, x.owner_phone, ${domain.id}::uuid,
-                   x.convention_date::timestamptz, x.declared_area, 'EN_COURS', x.notes,
+                   x.convention_date::timestamptz, x.declared_area, x.convention_status, x.notes,
                    x.created_at::timestamptz, x.source_updated_at::timestamptz,
                    'crm', x.source_updated_at::timestamptz, x.source_payload
             FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS x(
               id text, code text, name text, owner_name text, owner_phone text, convention_date text,
-              declared_area numeric, notes text, source_updated_at text, source_payload jsonb, created_at text
+              declared_area numeric, notes text, source_updated_at text, source_payload jsonb, created_at text,
+              convention_status text
             )
             ON CONFLICT (id) DO UPDATE SET
               code = EXCLUDED.code, name = EXCLUDED.name, owner_name = EXCLUDED.owner_name,
               owner_phone = EXCLUDED.owner_phone, domaine_id = EXCLUDED.domaine_id,
               convention_date = EXCLUDED.convention_date, declared_area = EXCLUDED.declared_area,
-              notes = EXCLUDED.notes, source_system = 'crm',
+              notes = EXCLUDED.notes, convention_status = EXCLUDED.convention_status, source_system = 'crm',
               source_updated_at = EXCLUDED.source_updated_at, source_payload = EXCLUDED.source_payload
             WHERE EXCLUDED.source_updated_at >= public.parcelles.updated_at
           `;
-          return json({ ok: true, received: rows.length, synced_at: new Date().toISOString() });
+          return json({ ok: true, received: rows.length, excluded, synced_at: new Date().toISOString() });
         } catch {
           return json({ error: "parcels_sync_failed" }, 503);
         }
