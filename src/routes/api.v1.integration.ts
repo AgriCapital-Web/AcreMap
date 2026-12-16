@@ -64,6 +64,9 @@ export const Route = createFileRoute("/api/v1/integration")({
             created_at: typeof parcel.created_at === "string" ? parcel.created_at : updatedAt,
           };
         });
+          if (rows.length === 0) {
+            return json({ ok: true, received: 0, excluded, synced_at: new Date().toISOString() });
+          }
           const sql = getNeonSql();
           const [sp] = await sql`INSERT INTO public.sps (code, name, district, region, departement, notes)
             VALUES ('SP-CRM-TO-COMPLETE', 'À compléter', 'À compléter', 'À compléter', 'À compléter',
